@@ -677,6 +677,13 @@ export class SpankGameEngine {
 
   public getTunerState() {
     return {
+      wholeX: Number(this.character.wholeBasePos.x.toFixed(2)),
+      wholeY: Number(this.character.wholeBasePos.y.toFixed(2)),
+      wholeZ: Number(this.character.wholeBasePos.z.toFixed(2)),
+      wholeRotX: Number(this.character.wholeBaseRot.x.toFixed(2)),
+      wholeRotY: Number(this.character.wholeBaseRot.y.toFixed(2)),
+      wholeRotZ: Number(this.character.wholeBaseRot.z.toFixed(2)),
+      wholeScale: Number(this.character.wholeBaseScale.toFixed(2)),
       bodyY: Number(this.character.bodyBasePos.y.toFixed(2)),
       bodyZ: Number(this.character.bodyBasePos.z.toFixed(2)),
       bodyRotX: Number(this.character.bodyBaseRotX.toFixed(2)),
@@ -695,6 +702,13 @@ export class SpankGameEngine {
   }
 
   public applyTunerState(patch: Partial<ReturnType<SpankGameEngine['getTunerState']>>): void {
+    if (patch.wholeX !== undefined) this.character.wholeBasePos.x = patch.wholeX;
+    if (patch.wholeY !== undefined) this.character.wholeBasePos.y = patch.wholeY;
+    if (patch.wholeZ !== undefined) this.character.wholeBasePos.z = patch.wholeZ;
+    if (patch.wholeRotX !== undefined) this.character.wholeBaseRot.x = patch.wholeRotX;
+    if (patch.wholeRotY !== undefined) this.character.wholeBaseRot.y = patch.wholeRotY;
+    if (patch.wholeRotZ !== undefined) this.character.wholeBaseRot.z = patch.wholeRotZ;
+    if (patch.wholeScale !== undefined) this.character.wholeBaseScale = patch.wholeScale;
     if (patch.bodyY !== undefined) this.character.bodyBasePos.y = patch.bodyY;
     if (patch.bodyZ !== undefined) this.character.bodyBasePos.z = patch.bodyZ;
     if (patch.bodyRotX !== undefined) this.character.bodyBaseRotX = patch.bodyRotX;

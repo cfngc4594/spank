@@ -151,6 +151,9 @@ export class MemeCharacter {
   private isFever = false;
   private needsNormalUpdate = false;
 
+  public wholeBasePos = new THREE.Vector3(0, 0, 0);
+  public wholeBaseRot = new THREE.Euler(-0.45, -0.02, 0);
+  public wholeBaseScale = 1.0;
   public headBasePos = new THREE.Vector3(0, 1.92, -1.18);
   public headBaseRot = new THREE.Euler(-0.36, -0.04, 0.0);
   public headBaseScale = 1.0;
@@ -340,6 +343,10 @@ export class MemeCharacter {
     this.dizzyHaloGroup.visible = false;
     this.headPivot.add(this.dizzyHaloGroup);
     this.buildDizzyHalo();
+
+    this.group.position.copy(this.wholeBasePos);
+    this.group.rotation.copy(this.wholeBaseRot);
+    this.group.scale.setScalar(this.wholeBaseScale);
 
     this.setExpression('happy', 0);
   }
@@ -968,7 +975,10 @@ export class MemeCharacter {
       this.needsNormalUpdate = energy > 0.0001;
     }
 
-    // Keep live-tuned body base position & pitch synced
+    // Keep live-tuned whole-character (head + body together) & individual body base transforms synced
+    this.group.position.copy(this.wholeBasePos);
+    this.group.rotation.copy(this.wholeBaseRot);
+    this.group.scale.setScalar(this.wholeBaseScale);
     this.buttMesh.position.copy(this.bodyBasePos);
     this.buttMesh.rotation.x = this.bodyBaseRotX;
 
