@@ -22,6 +22,7 @@ export interface HudSnapshot {
   activeCharacter: CharacterId;
   orbitMode: boolean;
   muted: boolean;
+  bgmEnabled: boolean;
 }
 
 export interface HitPopupEvent {
@@ -452,6 +453,7 @@ export class SpankGameEngine {
   };
 
   private handlePointerDown = (e: PointerEvent): void => {
+    this.audio.unlockAndStartBgm();
     this.updatePointerCoords(e);
     this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -562,6 +564,7 @@ export class SpankGameEngine {
           if (this.heat >= 1) {
             this.isFever = true;
             this.feverTimer = this.feverDuration;
+            this.audio.setFeverMode(true);
             this.audio.playFeverStart();
             this.onFeverChange?.(true);
           }
@@ -575,6 +578,7 @@ export class SpankGameEngine {
         if (this.isFever && this.heat < 0.45) {
           this.isFever = false;
           this.feverTimer = 0;
+          this.audio.setFeverMode(false);
           this.onFeverChange?.(false);
         }
       }
@@ -657,12 +661,14 @@ export class SpankGameEngine {
   // PUBLIC CONTROLS FOR UI BUTTONS / SHORTCUTS
   // =========================================================================
   public selectProp(id: PropId): void {
+    this.audio.unlockAndStartBgm();
     this.propCtrl.setProp(id);
     this.audio.playUiPop(580);
     this.emitHud();
   }
 
   public selectCharacter(id: CharacterId): void {
+    this.audio.unlockAndStartBgm();
     if (this.character.getCharacterId() === id) return;
     this.character.setCharacter(id);
     this.audio.playUiPop(id === 'altman' ? 660 : 540);
@@ -700,9 +706,17 @@ export class SpankGameEngine {
   }
 
   public toggleMute(): void {
-    this.audio.muted = !this.audio.muted;
+    this.audio.setMuted(!this.audio.muted);
     if (!this.audio.muted) {
       this.audio.playUiPop(620);
+    }
+    this.emitHud();
+  }
+
+  public toggleBgm(): void {
+    this.audio.setBgmEnabled(!this.audio.bgmEnabled);
+    if (!this.audio.muted) {
+      this.audio.playUiPop(this.audio.bgmEnabled ? 680 : 420);
     }
     this.emitHud();
   }
@@ -712,6 +726,7 @@ export class SpankGameEngine {
     if (this.isFever) {
       this.isFever = false;
       this.feverTimer = 0;
+      this.audio.setFeverMode(false);
       this.onFeverChange?.(false);
     }
     this.character.clearMarks();
@@ -805,6 +820,7 @@ export class SpankGameEngine {
       activeCharacter: this.character.getCharacterId(),
       orbitMode: this.orbitMode,
       muted: this.audio.muted,
+      bgmEnabled: this.audio.bgmEnabled,
     });
   }
 
@@ -899,6 +915,7 @@ export class SpankGameEngine {
         this.isFever = false;
         this.feverTimer = 0;
         this.heat = 0.25;
+        this.audio.setFeverMode(false);
         this.onFeverChange?.(false);
       }
       hudDirty = true;

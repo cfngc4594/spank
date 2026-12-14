@@ -25,6 +25,9 @@ const firstHint = document.getElementById('first-hint')!;
 const btnOrbit = document.getElementById('btn-orbit')!;
 const btnCamMeme = document.getElementById('btn-cam-meme')!;
 const btnCool = document.getElementById('btn-cool')!;
+const btnBgm = document.getElementById('btn-bgm')!;
+const iconBgmOn = document.getElementById('icon-bgm-on')!;
+const iconBgmOff = document.getElementById('icon-bgm-off')!;
 const btnMute = document.getElementById('btn-mute')!;
 const iconSoundOn = document.getElementById('icon-sound-on')!;
 const iconSoundOff = document.getElementById('icon-sound-off')!;
@@ -133,8 +136,11 @@ engine.onHudUpdate = (snap) => {
     chargeMeter.classList.add('hidden');
   }
 
-  // Orbit toggle & audio icon state
+  // Orbit toggle, BGM toggle & audio icon state
   btnOrbit.classList.toggle('active', snap.orbitMode);
+  const bgmActive = snap.bgmEnabled && !snap.muted;
+  iconBgmOn.classList.toggle('hidden', !bgmActive);
+  iconBgmOff.classList.toggle('hidden', bgmActive);
   iconSoundOn.classList.toggle('hidden', snap.muted);
   iconSoundOff.classList.toggle('hidden', !snap.muted);
 
@@ -188,9 +194,10 @@ btnCool.addEventListener('click', () => {
   engine.coolDownAndResetMarks();
   showSpeech('🧊 冰敷降温完成');
 });
+btnBgm.addEventListener('click', () => engine.toggleBgm());
 btnMute.addEventListener('click', () => engine.toggleMute());
 
-// Keyboard shortcuts for desktop players (1-8 switch props, Space slap, R reset camera, M mute)
+// Keyboard shortcuts for desktop players (1-8 switch props, Space slap, R reset camera, B toggle BGM, M mute, C switch character)
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   const idx = Number(e.key) - 1;
@@ -200,9 +207,12 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'Space') {
     e.preventDefault();
+    engine.audio.unlockAndStartBgm();
     engine.triggerDemoSpank();
   } else if (e.key === 'r' || e.key === 'R') {
     engine.setCameraPreset('meme');
+  } else if (e.key === 'b' || e.key === 'B') {
+    engine.toggleBgm();
   } else if (e.key === 'm' || e.key === 'M') {
     engine.toggleMute();
   } else if (e.key === 'c' || e.key === 'C') {

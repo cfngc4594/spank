@@ -559,26 +559,26 @@ body,
   }
 
   .score-pill {
-    height: 40px;
-    padding: 0 14px;
+    height: 38px;
+    padding: 0 12px;
   }
 
   .score-num {
-    font-size: 18px;
+    font-size: 17px;
   }
 
   .actions-pill {
-    height: 40px;
+    height: 38px;
   }
 
   .icon-btn {
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
   }
 
   .icon-btn svg {
-    width: 17px;
-    height: 17px;
+    width: 16px;
+    height: 16px;
   }
 
   #speech-bubble {

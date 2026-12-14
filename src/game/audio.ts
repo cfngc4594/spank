@@ -1,16 +1,44 @@
 import { PropId } from './props';
 
 /**
- * Studio-grade procedural Web Audio API foley synthesizer.
- * Features master dynamics compression + warm soft-clip punch and authentic physical foley
- * tailored to each of the 8 props (no cheesy retro beeps!).
+ * Studio-grade procedural Web Audio API foley + bouncy Mii-style BGM synthesizer.
+ * Features master dynamics compression + warm soft-clip punch, authentic physical foley
+ * for all 8 props, and an 8-bar marimba/pizzicato/Rhodes groove that speeds up in Fever mode!
  */
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterBus: AudioNode | null = null;
+  private bgmBus: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private softClipCurve: Float32Array<ArrayBuffer> | null = null;
+
   public muted = false;
+  public bgmEnabled = true;
+
+  // BGM lookahead scheduler state
+  private bgmRunning = false;
+  private bgmFever = false;
+  private bgmStep = 0;
+  private bgmNextNoteTime = 0;
+  private bgmTimerId: number | null = null;
+  private userUnlocked = false;
+
+  constructor() {
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (!this.ctx || !this.bgmBus) return;
+        const now = this.ctx.currentTime;
+        if (document.hidden) {
+          this.bgmBus.gain.cancelScheduledValues(now);
+          this.bgmBus.gain.setTargetAtTime(0.0001, now, 0.08);
+          this.stopBgmScheduler();
+        } else if (this.userUnlocked && !this.muted && this.bgmEnabled) {
+          this.ctx.resume().catch(() => {});
+          this.startBgmLoop();
+        }
+      });
+    }
+  }
 
   private ensureContext(): { ctx: AudioContext; out: AudioNode; noise: AudioBuffer } | null {
     if (this.muted) return null;
@@ -33,6 +61,11 @@ export class SoundEngine {
       masterGain.gain.value = 0.92;
       comp.connect(masterGain).connect(this.ctx.destination);
       this.masterBus = comp;
+
+      // Dedicated BGM bus mixed cleanly below slapping SFX so hits always punch through
+      this.bgmBus = this.ctx.createGain();
+      this.bgmBus.gain.value = 0.0001;
+      this.bgmBus.connect(comp);
     }
 
     if (this.ctx.state === 'suspended') {
@@ -61,6 +94,342 @@ export class SoundEngine {
 
     if (!this.ctx || !this.masterBus || !this.noiseBuffer) return null;
     return { ctx: this.ctx, out: this.masterBus, noise: this.noiseBuffer };
+  }
+
+  /**
+   * Call on the first user gesture (tap / click / key) to unlock AudioContext and fade in BGM gently.
+   */
+  public unlockAndStartBgm(): void {
+    this.userUnlocked = true;
+    if (this.muted || !this.bgmEnabled) return;
+    const env = this.ensureContext();
+    if (!env) return;
+    if (!this.bgmRunning) {
+      this.startBgmLoop();
+    }
+  }
+
+  public setFeverMode(active: boolean): void {
+    this.bgmFever = active;
+    if (this.ctx && this.bgmBus && this.bgmRunning && !this.muted && this.bgmEnabled) {
+      const now = this.ctx.currentTime;
+      this.bgmBus.gain.setTargetAtTime(active ? 0.36 : 0.3, now, 0.15);
+    }
+  }
+
+  public setBgmEnabled(enabled: boolean): void {
+    this.bgmEnabled = enabled;
+    if (!enabled) {
+      this.fadeOutAndStopBgm();
+    } else if (!this.muted) {
+      this.userUnlocked = true;
+      if (this.ensureContext()) {
+        this.startBgmLoop();
+      }
+    }
+  }
+
+  public setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (muted) {
+      this.fadeOutAndStopBgm();
+    } else if (this.bgmEnabled && this.userUnlocked) {
+      if (this.ensureContext()) {
+        this.startBgmLoop();
+      }
+    }
+  }
+
+  private startBgmLoop(): void {
+    if (!this.ctx || !this.bgmBus || this.bgmRunning) return;
+    this.bgmRunning = true;
+    const now = this.ctx.currentTime;
+    this.bgmNextNoteTime = now + 0.06;
+
+    // Gentle non-startling fade-in
+    this.bgmBus.gain.cancelScheduledValues(now);
+    this.bgmBus.gain.setValueAtTime(Math.max(0.0001, this.bgmBus.gain.value), now);
+    this.bgmBus.gain.linearRampToValueAtTime(this.bgmFever ? 0.36 : 0.3, now + 0.55);
+
+    this.bgmTimerId = window.setInterval(() => this.scheduleBgmLookahead(), 35);
+  }
+
+  private stopBgmScheduler(): void {
+    this.bgmRunning = false;
+    if (this.bgmTimerId !== null) {
+      window.clearInterval(this.bgmTimerId);
+      this.bgmTimerId = null;
+    }
+  }
+
+  private fadeOutAndStopBgm(): void {
+    this.stopBgmScheduler();
+    if (this.ctx && this.bgmBus) {
+      const now = this.ctx.currentTime;
+      this.bgmBus.gain.cancelScheduledValues(now);
+      this.bgmBus.gain.setTargetAtTime(0.0001, now, 0.08);
+    }
+  }
+
+  private duckBgmSlightly(now: number, isCrit: boolean): void {
+    if (!this.bgmBus || !this.bgmRunning || !this.bgmEnabled || this.muted) return;
+    const base = this.bgmFever ? 0.36 : 0.3;
+    const dip = isCrit ? base * 0.62 : base * 0.78;
+    this.bgmBus.gain.cancelScheduledValues(now);
+    this.bgmBus.gain.setValueAtTime(dip, now);
+    this.bgmBus.gain.setTargetAtTime(base, now + 0.04, 0.09);
+  }
+
+  private midiToFreq(midi: number): number {
+    return 440 * Math.pow(2, (midi - 69) / 12);
+  }
+
+  /**
+   * 8-bar (64 eighth-note) catchy Nintendo Mii / playful bossa-pop loop in C major!
+   * Bars: Cmaj7 -> A7 -> Dm7 -> G13 -> Cmaj7 -> Em7/A7 -> Dm9 -> G7#5
+   */
+  private scheduleBgmLookahead(): void {
+    if (!this.ctx || !this.bgmBus || !this.noiseBuffer || !this.bgmRunning) return;
+    const lookahead = 0.14;
+
+    while (this.bgmNextNoteTime < this.ctx.currentTime + lookahead) {
+      const step = this.bgmStep % 64;
+      const bpm = this.bgmFever ? 146 : 116;
+      const eighth = 60 / bpm / 2;
+      // Subtle playful Mii-channel shuffle swing on offbeat eighths
+      const swingShift = step % 2 === 1 ? eighth * 0.12 : 0;
+      const t = this.bgmNextNoteTime + swingShift;
+
+      this.playBgmStep(step, t, eighth);
+
+      this.bgmNextNoteTime += eighth;
+      this.bgmStep = (this.bgmStep + 1) % 64;
+    }
+  }
+
+  private playBgmStep(step: number, t: number, eighth: number): void {
+    if (!this.ctx || !this.bgmBus || !this.noiseBuffer) return;
+
+    // 1. Catchy syncopated marimba melody (MIDI notes, 0 = rest)
+    // Cheeky hopping intervals reminiscent of Wii/Mii lounge grooves!
+    const melody: number[] = [
+      // Bar 1 (Cmaj7)         // Bar 2 (A7)
+      76, 0, 79, 0, 81, 0, 79, 76,  73, 0, 76, 0, 79, 0, 76, 0,
+      // Bar 3 (Dm7)           // Bar 4 (G13)
+      74, 0, 77, 0, 81, 0, 79, 77,  79, 0, 74, 76, 79, 0, 0, 0,
+      // Bar 5 (Cmaj7)         // Bar 6 (E7 / A7 cheeky turn)
+      84, 0, 83, 0, 79, 0, 76, 79,  81, 0, 79, 76, 73, 0, 76, 0,
+      // Bar 7 (Dm9)           // Bar 8 (G13 turnaround bounce!)
+      77, 0, 81, 0, 84, 0, 81, 79,  76, 74, 71, 74, 79, 0, 74, 0,
+    ];
+
+    // 2. Plucky groovy pizzicato bass (1 octave below, warm bounce)
+    const bass: number[] = [
+      // Bar 1 (C)             // Bar 2 (A)
+      48, 0, 0, 55, 48, 0, 52, 0,   45, 0, 0, 52, 45, 0, 49, 0,
+      // Bar 3 (D)             // Bar 4 (G)
+      50, 0, 0, 57, 50, 0, 53, 0,   43, 0, 0, 50, 47, 0, 50, 55,
+      // Bar 5 (C)             // Bar 6 (A)
+      48, 0, 0, 55, 52, 0, 55, 0,   45, 0, 0, 52, 45, 0, 49, 52,
+      // Bar 7 (D)             // Bar 8 (G turnaround)
+      50, 0, 0, 57, 53, 0, 57, 0,   43, 0, 50, 0, 47, 0, 43, 0,
+    ];
+
+    // 3. Soft warm Rhodes bossa chord stabs (per bar)
+    const bar = Math.floor(step / 8);
+    const barStep = step % 8;
+    const chords: number[][] = [
+      [60, 64, 67, 71], // Cmaj7
+      [57, 61, 64, 67], // A7
+      [62, 65, 69, 72], // Dm7
+      [59, 62, 64, 67], // G13
+      [60, 64, 67, 71], // Cmaj7
+      [57, 61, 64, 69], // A7
+      [62, 65, 69, 76], // Dm9
+      [59, 65, 67, 71], // G7
+    ];
+
+    // Trigger bouncy marimba note
+    const melNote = melody[step];
+    if (melNote > 0) {
+      this.synthMarimbaNote(this.ctx, this.bgmBus, this.midiToFreq(melNote), t, eighth * 1.35, 0.32);
+      // In Fever mode, add an octave-up sparkling chime accent on strong beats!
+      if (this.bgmFever && (barStep === 0 || barStep === 4)) {
+        this.synthMarimbaNote(
+          this.ctx,
+          this.bgmBus,
+          this.midiToFreq(melNote + 12),
+          t,
+          eighth * 1.1,
+          0.14
+        );
+      }
+    }
+
+    // Trigger plucky upright bass
+    const bassNote = bass[step];
+    if (bassNote > 0) {
+      this.synthPizzicatoBass(this.ctx, this.bgmBus, this.midiToFreq(bassNote), t, eighth * 1.45);
+    }
+
+    // Trigger warm syncopated Rhodes stabs on classic bossa beats (0, 3, 6)
+    if (barStep === 0 || barStep === 3 || barStep === 6) {
+      const chord = chords[bar];
+      const dur = barStep === 3 ? eighth * 1.6 : eighth * 1.15;
+      this.synthWarmChord(this.ctx, this.bgmBus, chord, t, dur, barStep === 0 ? 0.085 : 0.065);
+    }
+
+    // Light crisp shaker & woodblock rim groove (extra energetic kick/hi-hat in Fever mode!)
+    if (barStep % 2 === 1) {
+      this.synthLightShaker(this.ctx, this.bgmBus, this.noiseBuffer, t, this.bgmFever ? 0.14 : 0.08);
+    }
+    if (barStep === 2 || barStep === 6) {
+      this.synthWoodRim(this.ctx, this.bgmBus, t, barStep === 2 ? 980 : 1240, 0.075);
+    }
+    if (this.bgmFever && (barStep === 0 || barStep === 4)) {
+      // Energetic soft disco-pop Fever kick!
+      const kick = this.ctx.createOscillator();
+      const kG = this.ctx.createGain();
+      kick.type = 'sine';
+      kick.frequency.setValueAtTime(128, t);
+      kick.frequency.exponentialRampToValueAtTime(44, t + 0.09);
+      kG.gain.setValueAtTime(0.32, t);
+      kG.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+      kick.connect(kG).connect(this.bgmBus);
+      kick.start(t);
+      kick.stop(t + 0.12);
+    }
+  }
+
+  private synthMarimbaNote(
+    ctx: AudioContext,
+    out: AudioNode,
+    freq: number,
+    t: number,
+    dur: number,
+    vol: number
+  ): void {
+    // Fundamental warm wooden sine body
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+
+    // 4th-harmonic wooden mallet click (marimba signature overtone decaying quickly!)
+    const overtone = ctx.createOscillator();
+    overtone.type = 'triangle';
+    overtone.frequency.setValueAtTime(freq * 4, t);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+
+    const oG = ctx.createGain();
+    oG.gain.setValueAtTime(0.0001, t);
+    oG.gain.linearRampToValueAtTime(vol * 0.24, t + 0.003);
+    oG.gain.exponentialRampToValueAtTime(0.0005, t + 0.036);
+
+    osc.connect(g).connect(out);
+    overtone.connect(oG).connect(out);
+    osc.start(t);
+    overtone.start(t);
+    osc.stop(t + dur + 0.02);
+    overtone.stop(t + 0.045);
+  }
+
+  private synthPizzicatoBass(
+    ctx: AudioContext,
+    out: AudioNode,
+    freq: number,
+    t: number,
+    dur: number
+  ): void {
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq * 1.015, t);
+    osc.frequency.exponentialRampToValueAtTime(freq, t + 0.025);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(520, t);
+    lp.frequency.exponentialRampToValueAtTime(220, t + dur);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.46, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+    osc.connect(lp).connect(g).connect(out);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+
+  private synthWarmChord(
+    ctx: AudioContext,
+    out: AudioNode,
+    notes: number[],
+    t: number,
+    dur: number,
+    vol: number
+  ): void {
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1450, t);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.014);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    lp.connect(g).connect(out);
+
+    for (const midi of notes) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(this.midiToFreq(midi), t);
+      osc.connect(lp);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+    }
+  }
+
+  private synthLightShaker(
+    ctx: AudioContext,
+    out: AudioNode,
+    noise: AudioBuffer,
+    t: number,
+    vol: number
+  ): void {
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(6400, t);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + 0.042);
+    src.connect(hp).connect(g).connect(out);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + 0.05);
+  }
+
+  private synthWoodRim(
+    ctx: AudioContext,
+    out: AudioNode,
+    t: number,
+    freq: number,
+    vol: number
+  ): void {
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.72, t + 0.022);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + 0.026);
+    osc.connect(g).connect(out);
+    osc.start(t);
+    osc.stop(t + 0.03);
   }
 
   private createSaturator(ctx: AudioContext): WaveShaperNode {
@@ -114,6 +483,7 @@ export class SoundEngine {
     const { ctx, out, noise } = env;
 
     const now = ctx.currentTime;
+    this.duckBgmSlightly(now, isCrit);
     const vol = Math.min(1.1, 0.65 + power * 0.25);
     const jitter = 0.93 + Math.random() * 0.14;
 
