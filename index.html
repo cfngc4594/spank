@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="theme-color" content="#c8cacd" />
+    <title>3D 梗图打屁股</title>
+  </head>
+  <body>
+    <div id="app">
+      <!-- Fullscreen 3D Canvas -->
+      <div id="canvas-container"></div>
+
+      <!-- Fever Overheat Edge Glow -->
+      <div id="fever-overlay" aria-hidden="true"></div>
+
+      <!-- Floating Comic Popups Layer -->
+      <div id="popup-layer" aria-hidden="true"></div>
+
+      <!-- Clean Minimal Top Bar -->
+      <header class="top-hud">
+        <div id="score-pill" class="score-pill glass">
+          <div class="score-main">
+            <span id="stat-hits" class="score-num">0</span>
+            <span id="score-unit" class="score-unit">次</span>
+            <span class="score-sep"></span>
+            <span id="stat-score" class="score-pts">0 分</span>
+          </div>
+          <div class="heat-line-track">
+            <div id="heat-fill" class="heat-line-fill"></div>
+          </div>
+        </div>
+
+        <div class="actions-pill glass">
+          <button id="btn-orbit" class="icon-btn" title="切换 3D 旋转视角">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <polyline points="21 3 21 9 15 9" />
+            </svg>
+          </button>
+          <button id="btn-cam-meme" class="icon-btn" title="回正视角">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="7" />
+              <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+              <line x1="12" y1="2" x2="12" y2="5" />
+              <line x1="12" y1="19" x2="12" y2="22" />
+              <line x1="2" y1="12" x2="5" y2="12" />
+              <line x1="19" y1="12" x2="22" y2="12" />
+            </svg>
+          </button>
+          <button id="btn-cool" class="icon-btn" title="冰敷降温并清除印记">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="2" x2="12" y2="22" />
+              <line x1="3.34" y1="7" x2="20.66" y2="17" />
+              <line x1="20.66" y1="7" x2="3.34" y2="17" />
+            </svg>
+          </button>
+          <button id="btn-mute" class="icon-btn" title="开关音效">
+            <svg id="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            </svg>
+            <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <line x1="23" y1="9" x2="17" y2="15" />
+              <line x1="17" y1="9" x2="23" y2="15" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Clean Speech Bubble -->
+      <div id="speech-bubble" class="hidden" aria-live="polite"></div>
+
+      <!-- Minimal Combo Indicator -->
+      <aside id="combo-badge" class="combo-badge hidden">
+        <span id="combo-num" class="combo-num">0</span>
+        <span class="combo-text">COMBO</span>
+      </aside>
+
+      <!-- Charge Gauge (appears only while holding to charge) -->
+      <div id="charge-meter" class="charge-meter hidden">
+        <span id="charge-label" class="charge-label">蓄力中</span>
+        <div class="charge-track">
+          <div id="charge-fill" class="charge-fill"></div>
+        </div>
+      </div>
+
+      <!-- Minimal Floating Bottom Prop Dock -->
+      <footer class="bottom-dock-wrap">
+        <div id="first-hint" class="subtle-hint">点击拍打 · 长按蓄力暴击 · 双指旋转缩放</div>
+        <nav id="prop-dock" class="prop-dock glass" aria-label="选择道具"></nav>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
