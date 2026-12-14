@@ -103,6 +103,58 @@ function createRoundedRectFrame(
 }
 
 /**
+ * Sculpted Pixar chubby-cheeked head silhouette for 奥肥曼 (Sam Altman):
+ * - Clean slightly taller forehead/cranium
+ * - Plump rounded lower cheeks & cozy chubby jaw/chin
+ */
+function createAltmanHeadGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.SphereGeometry(0.49, 44, 34);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const nx = v.x / 0.49;
+    const ny = v.y / 0.49;
+    const nz = v.z / 0.49;
+
+    // Taller cranium/forehead, slightly narrower upper temples
+    let sx = 0.99;
+    let sy = 1.08;
+    let sz = 0.98;
+
+    // Slight temple narrowing above eyes so ears & forehead read cleanly
+    if (ny > 0.15) {
+      const topT = Math.min(1, (ny - 0.15) / 0.85);
+      sx -= topT * 0.06;
+    }
+
+    let x = v.x * sx;
+    let y = v.y * sy;
+    let z = v.z * sz;
+
+    // Adorable plump Pixar cheeks on lower-front sides
+    const cheekZone =
+      Math.exp(-Math.pow((ny + 0.22) / 0.38, 2)) *
+      Math.exp(-Math.pow((Math.abs(nx) - 0.62) / 0.42, 2)) *
+      THREE.MathUtils.smoothstep(nz, -0.35, 0.35);
+    x += Math.sign(nx) * cheekZone * 0.085;
+    z += cheekZone * 0.045;
+    y -= cheekZone * 0.025;
+
+    // Soft full rounded chin & chubby lower jaw
+    if (ny < -0.25) {
+      const jawT = Math.min(1, (-ny - 0.25) / 0.75);
+      x *= 1 + jawT * 0.11;
+      z += jawT * 0.025 * Math.max(0, nz);
+    }
+
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
  * Smooth, soft, plush curly hair tuft (high-segment smooth shading — ZERO rocky low-poly facets!).
  */
 function createFluffyCurlGeometry(radius: number, seedOffset: number): THREE.BufferGeometry {
@@ -138,10 +190,18 @@ export class MemeCharacter {
   private characterId: CharacterId = 'claude';
 
   private readonly headPivot = new THREE.Group();
+  private readonly claudeHeadMesh: THREE.Mesh;
+  private readonly altmanHeadMesh: THREE.Mesh;
   private readonly hairGroup = new THREE.Group();
+  private readonly claudeHairGroup = new THREE.Group();
+  private readonly altmanHairGroup = new THREE.Group();
+  private readonly claudeNoseMesh: THREE.Mesh;
+  private readonly altmanNoseGroup = new THREE.Group();
   private readonly glassesGroup = new THREE.Group();
   private readonly earsGroup = new THREE.Group();
+  private readonly altmanEyelidsGroup = new THREE.Group();
   private readonly dizzyHaloGroup = new THREE.Group();
+  private readonly irisMaterial: THREE.MeshStandardMaterial;
 
   // Animated facial pieces
   private readonly leftPupil = new THREE.Group();
@@ -300,40 +360,82 @@ export class MemeCharacter {
     this.headPivot.scale.setScalar(this.headBaseScale);
     this.group.add(this.headPivot);
 
+    // --- CHARACTER-SPECIFIC HEAD SILHOUETTES ---
     const headGeo = new THREE.SphereGeometry(0.49, 40, 32);
     headGeo.scale(1.08, 0.98, 0.96);
-    const headMesh = new THREE.Mesh(headGeo, skinMat);
-    headMesh.position.set(0, 0.18, 0);
-    headMesh.castShadow = true;
-    headMesh.receiveShadow = true;
-    this.headPivot.add(headMesh);
+    this.claudeHeadMesh = new THREE.Mesh(headGeo, skinMat);
+    this.claudeHeadMesh.position.set(0, 0.18, 0);
+    this.claudeHeadMesh.castShadow = true;
+    this.claudeHeadMesh.receiveShadow = true;
+    this.claudeHeadMesh.visible = initialCharacter === 'claude';
+    this.headPivot.add(this.claudeHeadMesh);
 
-    // --- CUTE ROUND PLUSH EARS (visible on 奥肥曼) ---
-    const earGeo = new THREE.SphereGeometry(0.115, 18, 14);
-    earGeo.scale(0.68, 1.05, 0.72);
-    const leftEar = new THREE.Mesh(earGeo, skinMat);
-    leftEar.position.set(-0.52, 0.19, 0.03);
-    leftEar.rotation.z = 0.12;
-    leftEar.castShadow = true;
-    const rightEar = new THREE.Mesh(earGeo, skinMat);
-    rightEar.position.set(0.52, 0.19, 0.03);
-    rightEar.rotation.z = -0.12;
-    rightEar.castShadow = true;
-    this.earsGroup.add(leftEar, rightEar);
+    const altmanHeadGeo = createAltmanHeadGeometry();
+    this.altmanHeadMesh = new THREE.Mesh(altmanHeadGeo, skinMat);
+    this.altmanHeadMesh.position.set(0, 0.19, 0);
+    this.altmanHeadMesh.castShadow = true;
+    this.altmanHeadMesh.receiveShadow = true;
+    this.altmanHeadMesh.visible = initialCharacter === 'altman';
+    this.headPivot.add(this.altmanHeadMesh);
+
+    // --- SCULPTED CUP-SHAPED GREEN EARS (visible on 奥肥曼) ---
+    const earOuterGeo = new THREE.SphereGeometry(0.115, 18, 14);
+    earOuterGeo.scale(0.62, 1.05, 0.72);
+    const earInnerMat = new THREE.MeshStandardMaterial({
+      color: 0x104c2a,
+      roughness: 0.92,
+      metalness: 0.0,
+    });
+    const earInnerGeo = new THREE.SphereGeometry(0.068, 14, 10);
+    earInnerGeo.scale(0.45, 0.85, 0.42);
+
+    const buildEar = (side: -1 | 1) => {
+      const g = new THREE.Group();
+      const outer = new THREE.Mesh(earOuterGeo, skinMat);
+      outer.castShadow = true;
+      const inner = new THREE.Mesh(earInnerGeo, earInnerMat);
+      inner.position.set(side * 0.015, -0.005, 0.045);
+      g.add(outer, inner);
+      g.position.set(side * 0.49, 0.145, 0.03);
+      g.rotation.z = -side * 0.1;
+      g.rotation.y = side * 0.18;
+      return g;
+    };
+    this.earsGroup.add(buildEar(-1), buildEar(1));
     this.earsGroup.visible = initialCharacter === 'altman';
     this.headPivot.add(this.earsGroup);
 
-    // --- FLUFFY MESSY DARK-BROWN CURLY HAIR ---
+    // --- HAIR (Claude messy curls vs Altman swept-up wavy Pixar quiff) ---
     this.hairGroup.position.set(0, 0.21, -0.02);
     this.headPivot.add(this.hairGroup);
+    this.hairGroup.add(this.claudeHairGroup, this.altmanHairGroup);
     this.buildFluffyCurlyHair(plushBumpTex);
+    this.buildAltmanWavyHair(plushBumpTex);
+    this.claudeHairGroup.visible = initialCharacter === 'claude';
+    this.altmanHairGroup.visible = initialCharacter === 'altman';
 
-    // --- CUTE PLUSH NOSE ---
+    // --- CHARACTER-SPECIFIC NOSES ---
     const noseGeo = new THREE.SphereGeometry(0.06, 16, 14);
     noseGeo.scale(1.24, 0.88, 0.92);
-    const noseMesh = new THREE.Mesh(noseGeo, skinMat);
-    noseMesh.position.set(0, 0.165, 0.44);
-    this.headPivot.add(noseMesh);
+    this.claudeNoseMesh = new THREE.Mesh(noseGeo, skinMat);
+    this.claudeNoseMesh.position.set(0, 0.165, 0.44);
+    this.claudeNoseMesh.visible = initialCharacter === 'claude';
+    this.headPivot.add(this.claudeNoseMesh);
+
+    // Plump Pixar button nose + cute rounded nostril wings for 奥肥曼
+    const altNoseTipGeo = new THREE.SphereGeometry(0.088, 20, 16);
+    altNoseTipGeo.scale(1.22, 0.88, 1.02);
+    const altNoseTip = new THREE.Mesh(altNoseTipGeo, skinMat);
+    const nostrilWingGeo = new THREE.SphereGeometry(0.044, 14, 12);
+    nostrilWingGeo.scale(1.15, 0.8, 0.9);
+    const lWing = new THREE.Mesh(nostrilWingGeo, skinMat);
+    lWing.position.set(-0.068, -0.02, -0.022);
+    const rWing = new THREE.Mesh(nostrilWingGeo, skinMat);
+    rWing.position.set(0.068, -0.02, -0.022);
+    this.altmanNoseGroup.add(altNoseTip, lWing, rWing);
+    this.altmanNoseGroup.position.set(0, 0.155, 0.452);
+    this.altmanNoseGroup.visible = initialCharacter === 'altman';
+    this.headPivot.add(this.altmanNoseGroup);
 
     // --- ROSY CHEEK BLUSHES ---
     const blushGeo = new THREE.CircleGeometry(0.088, 20);
@@ -368,7 +470,11 @@ export class MemeCharacter {
     this.headPivot.add(this.leftBrow, this.rightBrow);
 
     // --- EYES ---
-    this.buildEyes();
+    this.irisMaterial = new THREE.MeshStandardMaterial({
+      color: initialCharacter === 'altman' ? 0x4b2912 : 0x1d1614,
+      roughness: 0.14,
+    });
+    this.buildEyes(skinMat);
 
     // --- SOFT ROUNDED DARK-ESPRESSO GLASSES (Claude signature; hidden on 奥肥曼) ---
     this.glassesGroup.position.set(0, 0.24, 0.445);
@@ -425,7 +531,7 @@ export class MemeCharacter {
     const hairCap = new THREE.Mesh(hairCapGeo, hairMats[3]);
     hairCap.position.set(0, 0.05, -0.04);
     hairCap.rotation.x = -0.35;
-    this.hairGroup.add(hairCap);
+    this.claudeHairGroup.add(hairCap);
 
     // Neater, tighter fluffy curls hugging the head silhouette closely like Image 2 (not an oversized mushroom afro!)
     const curlGeos = [0, 1, 2, 3, 4].map((k) =>
@@ -475,7 +581,7 @@ export class MemeCharacter {
       const s = useWisp ? 0.85 + rand() * 0.45 : 0.72 + rand() * 0.48;
       mesh.scale.setScalar(s);
       mesh.castShadow = true;
-      this.hairGroup.add(mesh);
+      this.claudeHairGroup.add(mesh);
     }
 
     const bangSpots: [number, number, number, number][] = [
@@ -497,8 +603,131 @@ export class MemeCharacter {
       puff.rotation.set(rand() * 3, rand() * 3, rand() * 3);
       puff.scale.setScalar(s);
       puff.castShadow = true;
-      this.hairGroup.add(puff);
+      this.claudeHairGroup.add(puff);
     });
+  }
+
+  /**
+   * Sculpted Pixar swept-up wavy brown short hair for 奥肥曼 (Sam Altman):
+   * - 100% SOLID closed plush hair volume hugging the cranium (ZERO open tube ends, ZERO gaps!)
+   * - Clean exposed forehead above the eyebrows
+   * - Tapered neat sides above the green ears
+   * - Lush smooth wavy brushed-up quiff silhouette matching Image 1 & 2!
+   */
+  private buildAltmanWavyHair(plushBumpTex: THREE.CanvasTexture): void {
+    const baseHairMat = new THREE.MeshStandardMaterial({
+      color: 0x462916,
+      roughness: 0.88,
+      metalness: 0.0,
+      bumpMap: plushBumpTex,
+      bumpScale: 0.022,
+    });
+    const highlightHairMat = new THREE.MeshStandardMaterial({
+      color: 0x57341d,
+      roughness: 0.86,
+      metalness: 0.0,
+      bumpMap: plushBumpTex,
+      bumpScale: 0.02,
+    });
+    const darkHairMat = new THREE.MeshStandardMaterial({
+      color: 0x392011,
+      roughness: 0.9,
+      metalness: 0.0,
+      bumpMap: plushBumpTex,
+      bumpScale: 0.022,
+    });
+
+    // 1. ONE SOLID, SEAMLESS sculpted wavy hair volume wrapping the top, temples & back
+    // (Closed sphere deformed into a high-forehead Pixar quiff so light can NEVER leak through!)
+    const volGeo = new THREE.SphereGeometry(0.515, 48, 36);
+    const pos = volGeo.attributes.position as THREE.BufferAttribute;
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const nx = v.x / 0.515;
+      const ny = v.y / 0.515;
+      const nz = v.z / 0.515;
+
+      // Tuck the front-face region INSIDE the green head so the forehead, face & ears emerge cleanly
+      // Hairline sits high on the forehead (ny ~ 0.42 at center, dipping gently at the temples)
+      const hairlineY = 0.42 - 0.24 * Math.pow(Math.min(1, Math.abs(nx) / 0.85), 2);
+      const inFaceMask =
+        THREE.MathUtils.smoothstep(nz, -0.05, 0.28) *
+        (1 - THREE.MathUtils.smoothstep(ny, hairlineY - 0.14, hairlineY + 0.1));
+
+      // Also tuck cleanly around the ear zones so both green ears pop out unobstructed
+      const earZone =
+        Math.exp(-Math.pow((Math.abs(nx) - 0.92) / 0.24, 2)) *
+        Math.exp(-Math.pow((ny + 0.12) / 0.28, 2)) *
+        Math.exp(-Math.pow((nz - 0.04) / 0.34, 2));
+
+      const tuck = Math.min(1, inFaceMask + earZone * 0.85);
+
+      // Lush swept-up Pixar pompadour crown volume on top (higher in front-top, sweeping back)
+      const topQuiff =
+        THREE.MathUtils.smoothstep(ny, 0.32, 0.88) *
+        THREE.MathUtils.smoothstep(nz, -0.45, 0.55) *
+        (1 - Math.abs(nx) * 0.32);
+
+      // Smooth organic wavy hair ridges flowing up & back (zero faceted spikes!)
+      const wave =
+        Math.sin(nx * 14.0 + nz * 5.0) * 0.018 +
+        Math.cos(nx * 9.0 - ny * 11.0 + nz * 6.0) * 0.014;
+
+      const radialScale = 1.0 - tuck * 0.22 + topQuiff * 0.14 + (1 - tuck) * wave;
+
+      let x = v.x * radialScale * 1.02;
+      let y = v.y * radialScale * 1.08 + topQuiff * 0.05;
+      let z = v.z * radialScale * 1.02 - 0.025;
+
+      // Slight charming rightward sweep on the very top quiff like Image 1
+      x += topQuiff * 0.032;
+
+      pos.setXYZ(i, x, y, z);
+    }
+    volGeo.computeVertexNormals();
+    const hairVolume = new THREE.Mesh(volGeo, baseHairMat);
+    hairVolume.position.set(0, 0.015, 0);
+    hairVolume.castShadow = true;
+    hairVolume.receiveShadow = true;
+    this.altmanHairGroup.add(hairVolume);
+
+    // 2. Soft, closed, rounded plush wave-cushions along the top quiff & hairline for rich 3D Pixar curls
+    const cushionGeo = new THREE.SphereGeometry(0.095, 20, 16);
+    const quiffCushions: {
+      pos: [number, number, number];
+      scale: [number, number, number];
+      rot: [number, number, number];
+      mat: THREE.MeshStandardMaterial;
+    }[] = [
+      // Front-top swept wavy hairline locks (nested flush into hairVolume, zero gaps!)
+      { pos: [-0.31, 0.36, 0.22], scale: [1.15, 0.85, 1.05], rot: [0.2, -0.4, 0.3], mat: darkHairMat },
+      { pos: [-0.21, 0.44, 0.25], scale: [1.25, 0.92, 1.1], rot: [0.15, -0.2, 0.18], mat: highlightHairMat },
+      { pos: [-0.09, 0.48, 0.26], scale: [1.32, 0.98, 1.15], rot: [0.1, -0.08, 0.08], mat: baseHairMat },
+      { pos: [0.05, 0.49, 0.25], scale: [1.35, 1.0, 1.15], rot: [0.1, 0.06, -0.06], mat: highlightHairMat },
+      { pos: [0.18, 0.46, 0.23], scale: [1.25, 0.94, 1.1], rot: [0.15, 0.2, -0.16], mat: baseHairMat },
+      { pos: [0.30, 0.38, 0.19], scale: [1.15, 0.86, 1.05], rot: [0.2, 0.38, -0.28], mat: darkHairMat },
+      // Second crown wave layer
+      { pos: [-0.18, 0.54, 0.06], scale: [1.35, 0.92, 1.25], rot: [-0.15, -0.15, 0.12], mat: baseHairMat },
+      { pos: [0.0, 0.57, 0.04], scale: [1.45, 0.96, 1.3], rot: [-0.18, 0.0, 0.0], mat: highlightHairMat },
+      { pos: [0.19, 0.54, 0.05], scale: [1.35, 0.92, 1.25], rot: [-0.15, 0.15, -0.12], mat: baseHairMat },
+      // Neat tapered upper-temple waves hugging above the ears
+      { pos: [-0.41, 0.24, 0.08], scale: [0.85, 0.95, 1.25], rot: [0.1, -0.2, 0.15], mat: darkHairMat },
+      { pos: [0.41, 0.24, 0.08], scale: [0.85, 0.95, 1.25], rot: [0.1, 0.2, -0.15], mat: darkHairMat },
+      // Soft back-crown waves
+      { pos: [-0.16, 0.48, -0.22], scale: [1.35, 0.95, 1.2], rot: [-0.35, -0.2, 0.1], mat: darkHairMat },
+      { pos: [0.04, 0.50, -0.24], scale: [1.4, 0.95, 1.2], rot: [-0.38, 0.05, 0.0], mat: baseHairMat },
+      { pos: [0.20, 0.46, -0.20], scale: [1.3, 0.92, 1.15], rot: [-0.32, 0.2, -0.1], mat: darkHairMat },
+    ];
+
+    for (const c of quiffCushions) {
+      const m = new THREE.Mesh(cushionGeo, c.mat);
+      m.position.set(c.pos[0], c.pos[1], c.pos[2]);
+      m.scale.set(c.scale[0], c.scale[1], c.scale[2]);
+      m.rotation.set(c.rot[0], c.rot[1], c.rot[2]);
+      m.castShadow = true;
+      this.altmanHairGroup.add(m);
+    }
   }
 
   private buildGlasses(): void {
@@ -562,14 +791,14 @@ export class MemeCharacter {
     );
   }
 
-  private buildEyes(): void {
+  private buildEyes(skinMat: THREE.MeshStandardMaterial): void {
     const whiteMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       roughness: 0.22,
     });
-    const pupilMat = new THREE.MeshStandardMaterial({
-      color: 0x1d1614,
-      roughness: 0.12,
+    const innerPupilMat = new THREE.MeshStandardMaterial({
+      color: 0x15100e,
+      roughness: 0.1,
     });
     const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const darkLineMat = new THREE.MeshStandardMaterial({
@@ -577,7 +806,7 @@ export class MemeCharacter {
       roughness: 0.7,
     });
 
-    // Big glossy expressive Pixar cartoon eyes matching Image 2!
+    // Big glossy expressive Pixar cartoon eyes!
     const scleraGeo = new THREE.SphereGeometry(0.104, 24, 20);
     scleraGeo.scale(1.06, 1.02, 0.44);
 
@@ -589,24 +818,43 @@ export class MemeCharacter {
       const sclera = new THREE.Mesh(scleraGeo, whiteMat);
       container.add(sclera);
 
-      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.068, 20, 18), pupilMat);
+      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.068, 20, 18), this.irisMaterial);
       iris.scale.set(1.0, 1.0, 0.4);
       iris.position.set(0, 0, 0.032);
       pupilGroup.add(iris);
 
+      const innerPupil = new THREE.Mesh(new THREE.SphereGeometry(0.04, 16, 14), innerPupilMat);
+      innerPupil.scale.set(1.0, 1.0, 0.42);
+      innerPupil.position.set(0, 0, 0.044);
+      pupilGroup.add(innerPupil);
+
       const bigDot = new THREE.Mesh(new THREE.CircleGeometry(0.023, 14), highlightMat);
-      bigDot.position.set(0.023, 0.024, 0.06);
+      bigDot.position.set(0.023, 0.024, 0.065);
       const tinyDot = new THREE.Mesh(new THREE.CircleGeometry(0.01, 10), highlightMat);
-      tinyDot.position.set(-0.02, -0.02, 0.06);
+      tinyDot.position.set(-0.02, -0.02, 0.065);
       pupilGroup.add(bigDot, tinyDot);
 
       container.add(pupilGroup);
       this.normalEyesGroup.add(container);
+
+      // Subtle high upper-eyelid rim for 奥肥曼 (sits cleanly above the sclera so eyes stay wide & cheerful!)
+      const lidCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.088, 0.062, 0.012),
+        new THREE.Vector3(0, 0.112, 0.028),
+        new THREE.Vector3(0.088, 0.062, 0.012),
+      ]);
+      const lidGeo = new THREE.TubeGeometry(lidCurve, 14, 0.012, 8, false);
+      const lidMesh = new THREE.Mesh(lidGeo, skinMat);
+      lidMesh.position.set(side * 0.155, 0.245, 0.415);
+      lidMesh.rotation.y = side * 0.16;
+      this.altmanEyelidsGroup.add(lidMesh);
     };
 
     buildEyeSide(-1, this.leftPupil);
     buildEyeSide(1, this.rightPupil);
     this.headPivot.add(this.normalEyesGroup);
+    this.altmanEyelidsGroup.visible = this.characterId === 'altman';
+    this.headPivot.add(this.altmanEyelidsGroup);
 
     const buildChevron = (side: -1 | 1) => {
       const g = new THREE.Group();
@@ -810,6 +1058,8 @@ export class MemeCharacter {
 
     this.normalEyesGroup.visible =
       expr === 'happy' || expr === 'surprised' || expr === 'overheat' || expr === 'frozen';
+    this.altmanEyelidsGroup.visible =
+      this.characterId === 'altman' && this.normalEyesGroup.visible;
     this.winceEyesGroup.visible = expr === 'wince';
     this.dizzyEyesGroup.visible = expr === 'dizzy';
     this.tickleEyesGroup.visible = expr === 'tickled';
@@ -894,10 +1144,34 @@ export class MemeCharacter {
   public setCharacter(id: CharacterId): void {
     if (this.characterId === id) return;
     this.characterId = id;
+    const isAltman = id === 'altman';
     const cfg = getCharacterConfig(id);
     this.skinMaterial.color.set(cfg.skinHex);
-    this.glassesGroup.visible = id === 'claude';
-    this.earsGroup.visible = id === 'altman';
+    this.irisMaterial.color.setHex(isAltman ? 0x4b2912 : 0x1d1614);
+
+    this.claudeHeadMesh.visible = !isAltman;
+    this.altmanHeadMesh.visible = isAltman;
+    this.claudeHairGroup.visible = !isAltman;
+    this.altmanHairGroup.visible = isAltman;
+    this.claudeNoseMesh.visible = !isAltman;
+    this.altmanNoseGroup.visible = isAltman;
+    this.glassesGroup.visible = !isAltman;
+    this.earsGroup.visible = isAltman;
+    this.altmanEyelidsGroup.visible = isAltman;
+
+    // Subtle facial proportion tweaks: friendly compact Pixar smile & thicker brows for 奥肥曼
+    if (isAltman) {
+      this.happyMouthGroup.position.set(0, 0.045, 0.448);
+      this.happyMouthGroup.scale.set(0.95, 0.9, 1.0);
+      this.leftBrow.scale.set(1.12, 1.24, 1.12);
+      this.rightBrow.scale.set(1.12, 1.24, 1.12);
+    } else {
+      this.happyMouthGroup.position.set(0, 0.052, 0.442);
+      this.happyMouthGroup.scale.set(1.12, 1.06, 1.0);
+      this.leftBrow.scale.set(1, 1, 1);
+      this.rightBrow.scale.set(1, 1, 1);
+    }
+
     this.buttTexture.setCharacter(id);
 
     // Lively bouncy pop on character swap!
@@ -1058,9 +1332,10 @@ export class MemeCharacter {
     this.buttMesh.rotation.x = this.bodyBaseRotX;
 
     // Head springs & goofy tilt relative to live-tuned headBasePos / headBaseRot / headBaseScale
+    const altmanHeadLift = this.characterId === 'altman' ? 0.08 : 0;
     this.headPivot.position.set(
       this.headBasePos.x + shiverX + this.jigglePos.x * 0.05,
-      this.headBasePos.y + this.headBounce * 0.09 + breath * 0.6,
+      this.headBasePos.y + altmanHeadLift + this.headBounce * 0.09 + breath * 0.6,
       this.headBasePos.z + this.jigglePos.z * 0.05
     );
     this.headPivot.rotation.set(
@@ -1088,10 +1363,13 @@ export class MemeCharacter {
         : this.expression === 'wince'
         ? -0.022
         : 0;
-    this.leftBrow.position.y = 0.375 + browLift;
-    this.rightBrow.position.y = 0.375 + browLift;
-    this.leftBrow.rotation.z = this.expression === 'wince' ? -0.22 : 0.18;
-    this.rightBrow.rotation.z = this.expression === 'wince' ? 0.22 : -0.18;
+    const isAltman = this.characterId === 'altman';
+    const browBaseY = isAltman ? 0.392 : 0.375;
+    const browIdleTilt = isAltman ? 0.04 : 0.18;
+    this.leftBrow.position.y = browBaseY + browLift;
+    this.rightBrow.position.y = browBaseY + browLift;
+    this.leftBrow.rotation.z = this.expression === 'wince' ? -0.22 : browIdleTilt;
+    this.rightBrow.rotation.z = this.expression === 'wince' ? 0.22 : -browIdleTilt;
 
     if (this.dizzyEyesGroup.visible) {
       this.leftSpiral.rotation.z -= clampedDt * 7.5;
