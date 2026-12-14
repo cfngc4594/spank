@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MemeCharacter } from './character';
+import { CHARACTER_CONFIGS, CharacterId, MemeCharacter } from './character';
 import { PropConfig, PropController, PropId } from './props';
 import {
   createCarpetTexture,
@@ -19,6 +19,7 @@ export interface HudSnapshot {
   feverRemaining: number; // 0..1
   chargeRatio: number; // 0..1
   activeProp: PropId;
+  activeCharacter: CharacterId;
   orbitMode: boolean;
   muted: boolean;
 }
@@ -661,6 +662,21 @@ export class SpankGameEngine {
     this.emitHud();
   }
 
+  public selectCharacter(id: CharacterId): void {
+    if (this.character.getCharacterId() === id) return;
+    this.character.setCharacter(id);
+    this.audio.playUiPop(id === 'altman' ? 660 : 540);
+    this.emitHud();
+  }
+
+  public toggleCharacter(): CharacterId {
+    const cur = this.character.getCharacterId();
+    const idx = CHARACTER_CONFIGS.findIndex((c) => c.id === cur);
+    const next = CHARACTER_CONFIGS[(idx + 1) % CHARACTER_CONFIGS.length].id;
+    this.selectCharacter(next);
+    return next;
+  }
+
   public toggleOrbitMode(): void {
     this.orbitMode = !this.orbitMode;
     this.propCtrl.setVisible(!this.orbitMode);
@@ -786,6 +802,7 @@ export class SpankGameEngine {
       feverRemaining: this.isFever ? this.feverTimer / this.feverDuration : 0,
       chargeRatio: this.chargeRatio,
       activeProp: this.propCtrl.getActiveConfig().id,
+      activeCharacter: this.character.getCharacterId(),
       orbitMode: this.orbitMode,
       muted: this.audio.muted,
     });

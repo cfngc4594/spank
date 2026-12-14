@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+export type CharacterId = 'claude' | 'altman';
+
 export type HitMarkStyle =
   | 'handprint'
   | 'slipper'
@@ -166,25 +168,24 @@ export class DynamicButtTexture {
   public readonly canvas: HTMLCanvasElement;
   public readonly texture: THREE.CanvasTexture;
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly baseCanvas: HTMLCanvasElement;
+  private readonly baseCache = new Map<CharacterId, HTMLCanvasElement>();
+  private characterId: CharacterId;
   private readonly width: number;
   private readonly height: number;
   private marks: ActiveHitMark[] = [];
   private currentHeat = 0;
   private dirty = true;
 
-  constructor(resolution = 1024) {
+  constructor(resolution = 1024, characterId: CharacterId = 'claude') {
     this.width = resolution;
     this.height = resolution;
+    this.characterId = characterId;
     this.canvas = document.createElement('canvas');
     this.canvas.width = this.width;
     this.canvas.height = this.height;
     this.ctx = this.canvas.getContext('2d')!;
 
-    this.baseCanvas = document.createElement('canvas');
-    this.baseCanvas.width = this.width;
-    this.baseCanvas.height = this.height;
-    this.bakeBasePlushAndLogo();
+    this.getOrBakeBase(characterId);
 
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
@@ -193,18 +194,42 @@ export class DynamicButtTexture {
     this.redraw();
   }
 
-  private bakeBasePlushAndLogo(): void {
-    const ctx = this.baseCanvas.getContext('2d')!;
+  public setCharacter(characterId: CharacterId): void {
+    if (this.characterId === characterId) return;
+    this.characterId = characterId;
+    this.getOrBakeBase(characterId);
+    this.dirty = true;
+    this.redraw();
+  }
+
+  private getOrBakeBase(characterId: CharacterId): HTMLCanvasElement {
+    const cached = this.baseCache.get(characterId);
+    if (cached) return cached;
+
+    const baseCanvas = document.createElement('canvas');
+    baseCanvas.width = this.width;
+    baseCanvas.height = this.height;
+    this.bakeBasePlushAndLogo(baseCanvas, characterId);
+    this.baseCache.set(characterId, baseCanvas);
+    return baseCanvas;
+  }
+
+  private bakeBasePlushAndLogo(
+    targetCanvas: HTMLCanvasElement,
+    characterId: CharacterId
+  ): void {
+    const ctx = targetCanvas.getContext('2d')!;
     const w = this.width;
     const h = this.height;
+    const isAltman = characterId === 'altman';
 
     // Paint the entire single-mesh unified plush body directly in 3D spherical coordinates:
-    // - Rich vibrant tangerine-orange fleece across the whole pear/egg body
-    // - Flush, seamlessly integrated cream-white oval belly patch on top (ny > 0, centered slightly toward head)
+    // - Claude: vibrant tangerine-orange fleece + cream-white belly + white 12-spoke starburst
+    // - Altman (奥肥曼): rich emerald/forest green fleece + warm cream belly + white OpenAI knot
     const img = ctx.createImageData(w, h);
     const data = img.data;
 
-    let seed = 8891;
+    let seed = isAltman ? 9127 : 8891;
     const rand = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
@@ -226,25 +251,38 @@ export class DynamicButtTexture {
         const nx = -Math.cos(phi) * sinT;
         const nz = Math.sin(phi) * sinT;
 
-        // Rich, saturated warm tangerine-orange plush fleece matching Image 2 (never washed-out pastel!)
         const frontGlow = Math.max(0, nz * 0.5 + 0.5);
         const grain = (rand() - 0.5) * 14;
-        const oR = 248 + frontGlow * 10 + grain;
-        const oG = 72 + frontGlow * 14 + grain * 0.5;
-        const oB = 8 + frontGlow * 6 + grain * 0.2;
 
-        // Cozy cream-white oval belly nestled cleanly right in front of the smiling chin and cradled by orange flanks (matching Image 2!)
+        let oR: number;
+        let oG: number;
+        let oB: number;
+        if (isAltman) {
+          // Deep velvety emerald-forest green plush matching 奥肥曼!
+          oR = 22 + frontGlow * 14 + grain * 0.35;
+          oG = 104 + frontGlow * 26 + grain * 0.65;
+          oB = 56 + frontGlow * 16 + grain * 0.45;
+        } else {
+          // Rich, saturated warm tangerine-orange plush fleece matching Claude!
+          oR = 248 + frontGlow * 10 + grain;
+          oG = 72 + frontGlow * 14 + grain * 0.5;
+          oB = 8 + frontGlow * 6 + grain * 0.2;
+        }
+
+        // Cozy cream oval belly nestled cleanly right in front of the smiling chin and cradled by plush flanks
         let bellyMix = 0;
         if (ny > 0.22) {
-          const d = Math.hypot(nx / 0.58, (nz - 0.04) / 0.44);
+          const rx = isAltman ? 0.62 : 0.58;
+          const rz = isAltman ? 0.48 : 0.44;
+          const d = Math.hypot(nx / rx, (nz - 0.04) / rz);
           const maskDist = 1 - smoothstep(0.94, 1.0, d);
           const maskTop = smoothstep(0.28, 0.4, ny);
           bellyMix = maskDist * maskTop;
         }
 
-        const cR = 246 + grain * 0.4;
-        const cG = 242 + grain * 0.4;
-        const cB = 235 + grain * 0.4;
+        const cR = (isAltman ? 240 : 246) + grain * 0.4;
+        const cG = (isAltman ? 227 : 242) + grain * 0.4;
+        const cB = (isAltman ? 208 : 235) + grain * 0.4;
 
         const idx = (py * w + px) * 4;
         data[idx] = Math.max(0, Math.min(255, oR * (1 - bellyMix) + cR * bellyMix));
@@ -256,19 +294,77 @@ export class DynamicButtTexture {
     ctx.putImageData(img, 0, 0);
 
     // Subtle fleece fiber speckle over the whole body for extra cozy plush tactile feel
+    const lightSpeckle = isAltman
+      ? 'rgba(170, 240, 195, 0.08)'
+      : 'rgba(255, 225, 195, 0.08)';
+    const darkSpeckle = isAltman
+      ? 'rgba(10, 56, 30, 0.08)'
+      : 'rgba(145, 38, 8, 0.06)';
     for (let i = 0; i < 22000; i++) {
       const x = rand() * w;
       const y = rand() * h;
       const r = 0.7 + rand() * 1.8;
-      ctx.fillStyle =
-        rand() > 0.5 ? 'rgba(255, 225, 195, 0.08)' : 'rgba(145, 38, 8, 0.06)';
+      ctx.fillStyle = rand() > 0.5 ? lightSpeckle : darkSpeckle;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Crisp, perfectly circular pure-white 12-spoke Claude starburst dead-center on the big orange butt (scaled with texture resolution!)
-    this.drawStarburstLogo(ctx, w * 0.506, h * 0.415, 114 * (w / 1024));
+    // Crisp pure-white character logo dead-center on the big plush butt!
+    if (isAltman) {
+      this.drawOpenAILogo(ctx, w * 0.506, h * 0.415, 118 * (w / 1024));
+    } else {
+      this.drawStarburstLogo(ctx, w * 0.506, h * 0.415, 114 * (w / 1024));
+    }
+  }
+
+  private drawOpenAILogo(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    radius: number
+  ): void {
+    ctx.save();
+    ctx.translate(cx, cy);
+    // Visually circular aspect compensation on the front butt dome
+    ctx.scale(0.56, 1.0);
+    ctx.rotate(-Math.PI / 6);
+
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.25)';
+    ctx.shadowBlur = 3;
+    ctx.strokeStyle = '#fcfbf9';
+    ctx.lineWidth = radius * 0.14;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Exact 6-fold OpenAI blossom geometry:
+    // Each loop extends along an inner-hexagon tangent (y = h), curves around an outer circular lobe,
+    // and terminates flush on the adjacent petal's straight bar (Line 2: x*√3/2 - y/2 = h) with zero overhang!
+    const h = radius * 0.29;
+    const r = radius * 0.42;
+    const xc = radius * 0.36;
+    const yc = h - r;
+    const hexHalf = h / Math.sqrt(3);
+
+    const cosVal = THREE.MathUtils.clamp(
+      (h - (Math.sqrt(3) / 2) * xc + 0.5 * yc) / r,
+      -1,
+      1
+    );
+    const endAngle = -Math.acos(cosVal) - Math.PI / 6;
+
+    for (let k = 0; k < 6; k++) {
+      ctx.save();
+      ctx.rotate((k * Math.PI) / 3);
+      ctx.beginPath();
+      ctx.moveTo(-hexHalf, h);
+      ctx.lineTo(xc, h);
+      ctx.arc(xc, yc, r, Math.PI / 2, endAngle, true);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
   }
 
   private drawStarburstLogo(
@@ -385,7 +481,7 @@ export class DynamicButtTexture {
     const h = this.height;
 
     ctx.clearRect(0, 0, w, h);
-    ctx.drawImage(this.baseCanvas, 0, 0);
+    ctx.drawImage(this.getOrBakeBase(this.characterId), 0, 0);
 
     // Global rosy/red heat blush across the front butt dome
     if (this.currentHeat > 0.02) {

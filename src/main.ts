@@ -1,5 +1,6 @@
 import './style.css';
 import { SpankGameEngine } from './game/engine';
+import { CHARACTER_CONFIGS, CharacterId, getCharacterConfig } from './game/character';
 import { PROP_CONFIGS, PropId } from './game/props';
 import { PROP_ICON_SVGS } from './game/propIcons';
 
@@ -28,9 +29,34 @@ const btnMute = document.getElementById('btn-mute')!;
 const iconSoundOn = document.getElementById('icon-sound-on')!;
 const iconSoundOff = document.getElementById('icon-sound-off')!;
 const propDock = document.getElementById('prop-dock')!;
+const charSwitcher = document.getElementById('char-switcher')!;
 
 // Initialize 3D game engine
 const engine = new SpankGameEngine(container);
+
+// Build clean character switcher pill
+const charButtons = new Map<CharacterId, HTMLButtonElement>();
+let currentCharacter: CharacterId = 'claude';
+for (const cfg of CHARACTER_CONFIGS) {
+  const btn = document.createElement('button');
+  btn.className = 'char-btn';
+  btn.type = 'button';
+  btn.dataset.charId = cfg.id;
+  btn.title = `切换角色：${cfg.name} (快捷键 C)`;
+  btn.style.setProperty('--char-accent', cfg.accentColor);
+  btn.innerHTML = `
+    <span class="char-dot"></span>
+    <span class="char-name">${cfg.shortName}</span>
+  `;
+  btn.addEventListener('click', () => {
+    if (currentCharacter !== cfg.id) {
+      engine.selectCharacter(cfg.id);
+      showSpeech(cfg.switchLine);
+    }
+  });
+  charSwitcher.appendChild(btn);
+  charButtons.set(cfg.id, btn);
+}
 
 // Build clean 8-prop selector dock
 const propButtons = new Map<PropId, HTMLButtonElement>();
@@ -116,12 +142,22 @@ engine.onHudUpdate = (snap) => {
   propButtons.forEach((btn, id) => {
     btn.classList.toggle('active', id === snap.activeProp);
   });
+
+  // Active character state
+  currentCharacter = snap.activeCharacter;
+  document.documentElement.style.setProperty(
+    '--theme-accent',
+    getCharacterConfig(snap.activeCharacter).accentColor
+  );
+  charButtons.forEach((btn, id) => {
+    btn.classList.toggle('active', id === snap.activeCharacter);
+  });
 };
 
 engine.onFeverChange = (active) => {
   feverOverlay.classList.toggle('active', active);
   if (active) {
-    showSpeech('🔥 红温过载！429 Too Many Slaps!');
+    showSpeech(getCharacterConfig(currentCharacter).feverLine);
   }
 };
 
@@ -169,5 +205,8 @@ window.addEventListener('keydown', (e) => {
     engine.setCameraPreset('meme');
   } else if (e.key === 'm' || e.key === 'M') {
     engine.toggleMute();
+  } else if (e.key === 'c' || e.key === 'C') {
+    const nextId = engine.toggleCharacter();
+    showSpeech(getCharacterConfig(nextId).switchLine);
   }
 });

@@ -1,5 +1,42 @@
 import * as THREE from 'three';
-import { DynamicButtTexture, HitMarkStyle } from './textures';
+import { CharacterId, DynamicButtTexture, HitMarkStyle } from './textures';
+
+export type { CharacterId };
+
+export interface CharacterConfig {
+  id: CharacterId;
+  name: string;
+  shortName: string;
+  accentColor: string;
+  skinHex: string;
+  switchLine: string;
+  feverLine: string;
+}
+
+export const CHARACTER_CONFIGS: CharacterConfig[] = [
+  {
+    id: 'claude',
+    name: '克劳德',
+    shortName: '橙肥',
+    accentColor: '#ff5c1a',
+    skinHex: '#ff5a10',
+    switchLine: '🟠 克劳德已就位！',
+    feverLine: '🔥 红温过载！429 Too Many Slaps!',
+  },
+  {
+    id: 'altman',
+    name: '奥肥曼',
+    shortName: '奥肥曼',
+    accentColor: '#1d8a52',
+    skinHex: '#1d7845',
+    switchLine: '🟢 奥肥曼登场！这不代表我介意…',
+    feverLine: '🔥 算力过载！GPU 已冒烟！',
+  },
+];
+
+export function getCharacterConfig(id: CharacterId): CharacterConfig {
+  return CHARACTER_CONFIGS.find((c) => c.id === id) ?? CHARACTER_CONFIGS[0];
+}
 
 export type FaceExpression =
   | 'happy'
@@ -97,10 +134,13 @@ export class MemeCharacter {
   private readonly buttGeo: THREE.BufferGeometry;
   private readonly restPositions: Float32Array;
   private readonly buttMaterial: THREE.MeshStandardMaterial;
+  private readonly skinMaterial: THREE.MeshStandardMaterial;
+  private characterId: CharacterId = 'claude';
 
   private readonly headPivot = new THREE.Group();
   private readonly hairGroup = new THREE.Group();
   private readonly glassesGroup = new THREE.Group();
+  private readonly earsGroup = new THREE.Group();
   private readonly dizzyHaloGroup = new THREE.Group();
 
   // Animated facial pieces
@@ -160,17 +200,24 @@ export class MemeCharacter {
   public bodyBasePos = new THREE.Vector3(0, 1.1, 0.05);
   public bodyBaseRotX = 0.5;
 
-  constructor(plushBumpTex: THREE.CanvasTexture, isMobile = false) {
-    this.buttTexture = new DynamicButtTexture(isMobile ? 768 : 1024);
+  constructor(
+    plushBumpTex: THREE.CanvasTexture,
+    isMobile = false,
+    initialCharacter: CharacterId = 'claude'
+  ) {
+    this.characterId = initialCharacter;
+    const initCfg = getCharacterConfig(initialCharacter);
+    this.buttTexture = new DynamicButtTexture(isMobile ? 768 : 1024, initialCharacter);
 
-    // Rich vibrant tangerine-orange plush (MeshStandardMaterial for 100% iOS/Android/WeChat WebGL compatibility!)
-    const orangePlushMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#ff5a10'),
+    // Rich vibrant plush skin material (MeshStandardMaterial for 100% iOS/Android/WeChat WebGL compatibility!)
+    this.skinMaterial = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(initCfg.skinHex),
       roughness: 0.88,
       metalness: 0.0,
       bumpMap: plushBumpTex,
       bumpScale: 0.02,
     });
+    const skinMat = this.skinMaterial;
 
     // =========================================================================
     // 1. ONE SINGLE UNIFIED SMOOTH PLUMP PEAR PLUSH BODY!
@@ -255,21 +302,36 @@ export class MemeCharacter {
 
     const headGeo = new THREE.SphereGeometry(0.49, 40, 32);
     headGeo.scale(1.08, 0.98, 0.96);
-    const headMesh = new THREE.Mesh(headGeo, orangePlushMat);
+    const headMesh = new THREE.Mesh(headGeo, skinMat);
     headMesh.position.set(0, 0.18, 0);
     headMesh.castShadow = true;
     headMesh.receiveShadow = true;
     this.headPivot.add(headMesh);
+
+    // --- CUTE ROUND PLUSH EARS (visible on 奥肥曼) ---
+    const earGeo = new THREE.SphereGeometry(0.115, 18, 14);
+    earGeo.scale(0.68, 1.05, 0.72);
+    const leftEar = new THREE.Mesh(earGeo, skinMat);
+    leftEar.position.set(-0.52, 0.19, 0.03);
+    leftEar.rotation.z = 0.12;
+    leftEar.castShadow = true;
+    const rightEar = new THREE.Mesh(earGeo, skinMat);
+    rightEar.position.set(0.52, 0.19, 0.03);
+    rightEar.rotation.z = -0.12;
+    rightEar.castShadow = true;
+    this.earsGroup.add(leftEar, rightEar);
+    this.earsGroup.visible = initialCharacter === 'altman';
+    this.headPivot.add(this.earsGroup);
 
     // --- FLUFFY MESSY DARK-BROWN CURLY HAIR ---
     this.hairGroup.position.set(0, 0.21, -0.02);
     this.headPivot.add(this.hairGroup);
     this.buildFluffyCurlyHair(plushBumpTex);
 
-    // --- CUTE ORANGE NOSE ---
+    // --- CUTE PLUSH NOSE ---
     const noseGeo = new THREE.SphereGeometry(0.06, 16, 14);
     noseGeo.scale(1.24, 0.88, 0.92);
-    const noseMesh = new THREE.Mesh(noseGeo, orangePlushMat);
+    const noseMesh = new THREE.Mesh(noseGeo, skinMat);
     noseMesh.position.set(0, 0.165, 0.44);
     this.headPivot.add(noseMesh);
 
@@ -308,8 +370,9 @@ export class MemeCharacter {
     // --- EYES ---
     this.buildEyes();
 
-    // --- SOFT ROUNDED DARK-ESPRESSO GLASSES (Matching Image 2's Pixar glasses!) ---
+    // --- SOFT ROUNDED DARK-ESPRESSO GLASSES (Claude signature; hidden on 奥肥曼) ---
     this.glassesGroup.position.set(0, 0.24, 0.445);
+    this.glassesGroup.visible = initialCharacter === 'claude';
     this.headPivot.add(this.glassesGroup);
     this.buildGlasses();
 
@@ -821,6 +884,27 @@ export class MemeCharacter {
       params.reaction,
       params.reaction === 'dizzy' ? 2.1 : Math.min(1.6, 0.75 + params.power * 0.45)
     );
+    this.needsNormalUpdate = true;
+  }
+
+  public getCharacterId(): CharacterId {
+    return this.characterId;
+  }
+
+  public setCharacter(id: CharacterId): void {
+    if (this.characterId === id) return;
+    this.characterId = id;
+    const cfg = getCharacterConfig(id);
+    this.skinMaterial.color.set(cfg.skinHex);
+    this.glassesGroup.visible = id === 'claude';
+    this.earsGroup.visible = id === 'altman';
+    this.buttTexture.setCharacter(id);
+
+    // Lively bouncy pop on character swap!
+    this.squashVel += 2.2;
+    this.headBounceVel += 2.6;
+    this.headTiltVel += (Math.random() > 0.5 ? 1 : -1) * 1.4;
+    this.setExpression('happy', 0);
     this.needsNormalUpdate = true;
   }
 
