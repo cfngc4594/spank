@@ -443,16 +443,15 @@ body,
   align-items: center;
   justify-content: center;
   gap: 2px;
-  color: #3a2e27;
-  opacity: 0.82;
+  color: #5c4e45;
   transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1),
     background 0.16s ease,
-    opacity 0.16s ease,
+    color 0.16s ease,
     box-shadow 0.16s ease;
 }
 
 .prop-btn:hover {
-  opacity: 1;
+  color: #241b15;
   background: rgba(255, 255, 255, 0.55);
   transform: translateY(-2px);
 }
@@ -462,16 +461,24 @@ body,
 }
 
 .prop-btn.active {
-  opacity: 1;
   background: #ffffff;
   color: #1f1712;
   box-shadow: 0 3px 12px rgba(255, 92, 26, 0.22),
     inset 0 0 0 1.5px rgba(255, 92, 26, 0.85);
 }
 
-.prop-emoji {
-  font-size: 24px;
-  line-height: 1.1;
+.prop-icon {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.prop-icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .prop-name {
@@ -559,8 +566,9 @@ body,
     transform: none;
   }
 
-  .prop-emoji {
-    font-size: 23px;
+  .prop-icon {
+    width: 26px;
+    height: 26px;
   }
 
   .prop-name {
@@ -578,8 +586,9 @@ body,
     padding: 4px 2px;
   }
 
-  .prop-emoji {
-    font-size: 20px;
+  .prop-icon {
+    width: 22px;
+    height: 22px;
   }
 
   .prop-name {

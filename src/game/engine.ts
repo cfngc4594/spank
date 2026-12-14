@@ -96,6 +96,8 @@ export class SpankGameEngine {
   private lastMemeSpeechTime = 0;
 
   private readonly raycaster = new THREE.Raycaster();
+  private readonly isMobileDevice: boolean;
+  private resizeObserver: ResizeObserver | null = null;
   private rafId = 0;
   private lastTime = 0;
 
@@ -106,41 +108,59 @@ export class SpankGameEngine {
   constructor(container: HTMLElement) {
     this.container = container;
     this.audio = new SoundEngine();
+    this.isMobileDevice =
+      /Android|iPhone|iPad|iPod|Mobile|MicroMessenger/i.test(navigator.userAgent) ||
+      window.innerWidth <= 820;
 
-    // Renderer with crisp high-DPI antialiasing & soft shadows
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: 'high-performance',
-    });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    // Mobile-safe WebGLRenderer initialization with graceful fallback if MSAA fails on low-end GPUs
+    const initW = container.clientWidth || window.innerWidth || 390;
+    const initH = container.clientHeight || window.innerHeight || 844;
+    try {
+      this.renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: false,
+        powerPreference: 'default',
+      });
+    } catch {
+      this.renderer = new THREE.WebGLRenderer({
+        antialias: false,
+        alpha: false,
+        powerPreference: 'default',
+      });
+    }
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, this.isMobileDevice ? 1.5 : 2)
+    );
+    this.renderer.setSize(initW, initH);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = this.isMobileDevice
+      ? THREE.PCFShadowMap
+      : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     container.appendChild(this.renderer.domElement);
+
+    // Prevent silent black screen on mobile tab backgrounding / WebGL context loss
+    this.renderer.domElement.addEventListener('webglcontextlost', (ev) => {
+      ev.preventDefault();
+    });
 
     // Scene & cozy bright bedroom daylight background matching meme photo
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#c8cacd');
     this.scene.fog = new THREE.Fog('#c8cacd', 16, 36);
 
-    this.camera = new THREE.PerspectiveCamera(
-      38,
-      container.clientWidth / Math.max(1, container.clientHeight),
-      0.1,
-      60
-    );
+    this.camera = new THREE.PerspectiveCamera(45, initW / Math.max(1, initH), 0.1, 60);
 
     // Lighting rig: warm natural bedroom sunlight + soft sky bounce + rim highlight for plush fleece!
     this.setupLighting();
 
     // Environment: flecked grey carpet + draped white bedsheet matching the meme image!
-    const plushBumpTex = createPlushBumpTexture(512);
+    const plushBumpTex = createPlushBumpTexture(this.isMobileDevice ? 256 : 512);
     this.buildEnvironment();
 
     // Centerpiece 3D meme character!
-    this.character = new MemeCharacter(plushBumpTex);
+    this.character = new MemeCharacter(plushBumpTex, this.isMobileDevice);
     this.scene.add(this.character.group);
 
     // 3D selectable prop rig & 3D particle VFX
@@ -150,9 +170,15 @@ export class SpankGameEngine {
     this.vfx = new VfxManager();
     this.scene.add(this.vfx.group);
 
-    // Apply portrait/landscape responsive framing immediately
+    // Apply portrait/landscape responsive framing immediately & observe mobile viewport layout changes
     this.updateViewportMetrics();
     this.updateCameraTransform(0, 0);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.updateViewportMetrics());
+      this.resizeObserver.observe(container);
+    }
+    requestAnimationFrame(() => this.updateViewportMetrics());
+    window.setTimeout(() => this.updateViewportMetrics(), 250);
 
     this.bindEvents();
     this.lastTime = performance.now();
@@ -168,7 +194,8 @@ export class SpankGameEngine {
     const keyLight = new THREE.DirectionalLight(0xfff5ea, 1.38);
     keyLight.position.set(2.4, 6.2, 4.4);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(2048, 2048);
+    const shadowRes = this.isMobileDevice ? 1024 : 2048;
+    keyLight.shadow.mapSize.set(shadowRes, shadowRes);
     keyLight.shadow.camera.near = 1;
     keyLight.shadow.camera.far = 16;
     const d = 3.6;
@@ -256,6 +283,7 @@ export class SpankGameEngine {
 
   public dispose(): void {
     cancelAnimationFrame(this.rafId);
+    this.resizeObserver?.disconnect();
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('orientationchange', this.handleResize);
     window.removeEventListener('pointerup', this.handlePointerUp);
@@ -264,8 +292,8 @@ export class SpankGameEngine {
   }
 
   private updateViewportMetrics(): void {
-    const w = this.container.clientWidth;
-    const h = this.container.clientHeight;
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
     if (w === 0 || h === 0) return;
 
     const aspect = w / h;

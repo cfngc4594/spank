@@ -1,6 +1,7 @@
 import './style.css';
 import { SpankGameEngine } from './game/engine';
 import { PROP_CONFIGS, PropId } from './game/props';
+import { PROP_ICON_SVGS } from './game/propIcons';
 
 const container = document.getElementById('canvas-container')!;
 const feverOverlay = document.getElementById('fever-overlay')!;
@@ -40,7 +41,7 @@ for (const cfg of PROP_CONFIGS) {
   btn.dataset.propId = cfg.id;
   btn.title = `${cfg.name} — ${cfg.tagline} (快捷键 ${cfg.keyHint})`;
   btn.innerHTML = `
-    <span class="prop-emoji">${cfg.emoji}</span>
+    <span class="prop-icon">${PROP_ICON_SVGS[cfg.id]}</span>
     <span class="prop-name">${cfg.name}</span>
   `;
   btn.addEventListener('click', () => {

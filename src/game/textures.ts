@@ -167,13 +167,15 @@ export class DynamicButtTexture {
   public readonly texture: THREE.CanvasTexture;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly baseCanvas: HTMLCanvasElement;
-  private readonly width = 1024;
-  private readonly height = 1024;
+  private readonly width: number;
+  private readonly height: number;
   private marks: ActiveHitMark[] = [];
   private currentHeat = 0;
   private dirty = true;
 
-  constructor() {
+  constructor(resolution = 1024) {
+    this.width = resolution;
+    this.height = resolution;
     this.canvas = document.createElement('canvas');
     this.canvas.width = this.width;
     this.canvas.height = this.height;
@@ -186,7 +188,7 @@ export class DynamicButtTexture {
 
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
-    this.texture.anisotropy = 8;
+    this.texture.anisotropy = 4;
 
     this.redraw();
   }
@@ -265,8 +267,8 @@ export class DynamicButtTexture {
       ctx.fill();
     }
 
-    // Crisp, perfectly circular pure-white 12-spoke Claude starburst dead-center on the big orange butt (matching Image 2!)
-    this.drawStarburstLogo(ctx, w * 0.506, h * 0.415, 114);
+    // Crisp, perfectly circular pure-white 12-spoke Claude starburst dead-center on the big orange butt (scaled with texture resolution!)
+    this.drawStarburstLogo(ctx, w * 0.506, h * 0.415, 114 * (w / 1024));
   }
 
   private drawStarburstLogo(

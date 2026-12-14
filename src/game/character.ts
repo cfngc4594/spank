@@ -96,7 +96,7 @@ export class MemeCharacter {
 
   private readonly buttGeo: THREE.BufferGeometry;
   private readonly restPositions: Float32Array;
-  private readonly buttMaterial: THREE.MeshPhysicalMaterial;
+  private readonly buttMaterial: THREE.MeshStandardMaterial;
 
   private readonly headPivot = new THREE.Group();
   private readonly hairGroup = new THREE.Group();
@@ -160,19 +160,16 @@ export class MemeCharacter {
   public bodyBasePos = new THREE.Vector3(0, 1.1, 0.05);
   public bodyBaseRotX = 0.5;
 
-  constructor(plushBumpTex: THREE.CanvasTexture) {
-    this.buttTexture = new DynamicButtTexture();
+  constructor(plushBumpTex: THREE.CanvasTexture, isMobile = false) {
+    this.buttTexture = new DynamicButtTexture(isMobile ? 768 : 1024);
 
-    // Rich vibrant tangerine-orange plush matching Image 2!
-    const orangePlushMat = new THREE.MeshPhysicalMaterial({
+    // Rich vibrant tangerine-orange plush (MeshStandardMaterial for 100% iOS/Android/WeChat WebGL compatibility!)
+    const orangePlushMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color('#ff5a10'),
-      roughness: 0.9,
+      roughness: 0.88,
       metalness: 0.0,
       bumpMap: plushBumpTex,
       bumpScale: 0.02,
-      sheen: 0.65,
-      sheenRoughness: 0.82,
-      sheenColor: new THREE.Color('#ffa268'),
     });
 
     // =========================================================================
@@ -232,15 +229,12 @@ export class MemeCharacter {
     this.restPositions = new Float32Array(posAttr.array.length);
     this.restPositions.set(posAttr.array as Float32Array);
 
-    this.buttMaterial = new THREE.MeshPhysicalMaterial({
+    this.buttMaterial = new THREE.MeshStandardMaterial({
       map: this.buttTexture.texture,
-      roughness: 0.91,
+      roughness: 0.89,
       metalness: 0.0,
       bumpMap: plushBumpTex,
-      bumpScale: 0.024,
-      sheen: 0.68,
-      sheenRoughness: 0.84,
-      sheenColor: new THREE.Color('#ffaa74'),
+      bumpScale: 0.022,
     });
 
     this.buttMesh = new THREE.Mesh(this.buttGeo, this.buttMaterial);
@@ -355,15 +349,12 @@ export class MemeCharacter {
     const hairShades = [0x3b2214, 0x4c2d19, 0x5c3720, 0x2f1a0e, 0x674026];
     const hairMats = hairShades.map(
       (c) =>
-        new THREE.MeshPhysicalMaterial({
+        new THREE.MeshStandardMaterial({
           color: c,
           roughness: 0.9,
           metalness: 0.0,
           bumpMap: plushBumpTex,
-          bumpScale: 0.022,
-          sheen: 0.35,
-          sheenRoughness: 0.88,
-          sheenColor: new THREE.Color('#8c5d3c'),
+          bumpScale: 0.02,
         })
     );
 
@@ -453,14 +444,14 @@ export class MemeCharacter {
       roughness: 0.38,
       metalness: 0.14,
     });
-    const lensMat = new THREE.MeshPhysicalMaterial({
+    // Mobile-safe translucent glass (NO transmission renderTarget pass — avoids iOS Safari / WeChat blank WebGL bug!)
+    const lensMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.08,
-      metalness: 0.0,
-      transmission: 0.12,
+      roughness: 0.12,
+      metalness: 0.05,
       transparent: true,
-      opacity: 0.18,
-      clearcoat: 1.0,
+      opacity: 0.16,
+      depthWrite: false,
     });
 
     // Larger, softer rounded frames with sleek rim thickness matching Image 2!
@@ -617,12 +608,12 @@ export class MemeCharacter {
     this.tickleEyesGroup.visible = false;
     this.headPivot.add(this.tickleEyesGroup);
 
-    const tearMat = new THREE.MeshPhysicalMaterial({
+    const tearMat = new THREE.MeshStandardMaterial({
       color: 0x7be0ff,
-      roughness: 0.1,
+      roughness: 0.15,
+      metalness: 0.05,
       transparent: true,
       opacity: 0.85,
-      clearcoat: 1,
     });
     const tearGeo = new THREE.SphereGeometry(0.028, 12, 10);
     tearGeo.scale(1.15, 0.72, 0.8);

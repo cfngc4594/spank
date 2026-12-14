@@ -658,25 +658,22 @@ function buildKeyboardModel(): THREE.Group {
 
 function buildFishModel(): THREE.Group {
   const g = new THREE.Group();
-  const fishMat = new THREE.MeshPhysicalMaterial({
+  const fishMat = new THREE.MeshStandardMaterial({
     color: 0x6ec3e8,
-    roughness: 0.18,
-    metalness: 0.45,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.12,
-  });
-  const bellyMat = new THREE.MeshPhysicalMaterial({
-    color: 0xdff5ff,
     roughness: 0.2,
-    metalness: 0.25,
-    clearcoat: 0.9,
+    metalness: 0.42,
   });
-  const iceMat = new THREE.MeshPhysicalMaterial({
+  const bellyMat = new THREE.MeshStandardMaterial({
+    color: 0xdff5ff,
+    roughness: 0.24,
+    metalness: 0.2,
+  });
+  const iceMat = new THREE.MeshStandardMaterial({
     color: 0xaef1ff,
-    roughness: 0.08,
+    roughness: 0.12,
+    metalness: 0.1,
     transparent: true,
     opacity: 0.72,
-    clearcoat: 1.0,
   });
 
   // Plump icy fish body
